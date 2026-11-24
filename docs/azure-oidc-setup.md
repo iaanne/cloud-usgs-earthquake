@@ -2,6 +2,8 @@
 
 Langkah ini mengikuti pola tugas Jimly Syahbatin: Microsoft Entra ID, federated credentials, IAM, lalu repository variables.
 
+Sambil menunggu identitas ini tersedia, CD memakai repository secret `AZURE_STORAGE_SAS` yang dijelaskan di `README.md` bagian 6. Jalur SAS itu sementara dan tidak mengubah perintah di bawah.
+
 ## Yang dibutuhkan
 
 Akun yang menjalankan perintah di bawah harus memiliki izin untuk membuat app registration di tenant `7d67c75a-7370-4af4-b7c2-0210d01db957`. Akun `adrianyatyoga@student.uns.ac.id` sudah dicoba dan ditolak dengan `Insufficient privileges to complete the operation`, jadi ini harus dijalankan oleh Fathul atau admin tenant.

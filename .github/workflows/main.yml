@@ -51,6 +51,8 @@ jobs:
       id-token: write
       contents: read
       actions: read
+    env:
+      OIDC_READY: ${{ vars.AZURE_CLIENT_ID != '' }}
     steps:
       - name: Unduh artefak dari CI
         uses: actions/download-artifact@v4
@@ -59,6 +61,7 @@ jobs:
           path: artifact
 
       - name: Login ke Azure via OIDC
+        if: env.OIDC_READY == 'true'
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -68,10 +71,22 @@ jobs:
       - name: Unggah CSV ke Azure Blob Storage
         shell: bash
         env:
-          STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
-          CONTAINER: ${{ vars.AZURE_STORAGE_CONTAINER }}
+          STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT || 'cloudearthquake' }}
+          CONTAINER: ${{ vars.AZURE_STORAGE_CONTAINER || 'datalake' }}
+          AZURE_STORAGE_SAS: ${{ secrets.AZURE_STORAGE_SAS }}
         run: |
           set -euo pipefail
+
+          if [ -z "${AZURE_STORAGE_SAS:-}" ] && [ "${OIDC_READY:-}" != "true" ]; then
+            echo "Tidak ada kredensial Azure. Isi AZURE_STORAGE_SAS atau variabel OIDC."
+            exit 1
+          fi
+
+          if [ -n "${AZURE_STORAGE_SAS:-}" ]; then
+            AUTH=(--sas-token "$AZURE_STORAGE_SAS")
+          else
+            AUTH=(--auth-mode login)
+          fi
 
           DT=$(python3 -c 'import json; print(json.load(open("artifact/manifest.json"))["start"])')
           ROWS=$(python3 -c 'import json; print(json.load(open("artifact/manifest.json"))["rows"])')
@@ -83,12 +98,13 @@ jobs:
             --destination "$CONTAINER" \
             --destination-path "$TARGET" \
             --source artifact \
-            --auth-mode login \
+            "${AUTH[@]}" \
             --overwrite
 
           REMOTE=$(az storage blob show \
-            --account-name "$STORAGE_ACCOUNT" --auth-mode login \
+            --account-name "$STORAGE_ACCOUNT" \
             -c "$CONTAINER" -n "$TARGET/events.csv" \
+            "${AUTH[@]}" \
             --query "properties.contentLength" -o tsv)
           LOCAL=$(stat -c%s artifact/events.csv)
 

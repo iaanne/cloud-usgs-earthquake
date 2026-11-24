@@ -173,6 +173,19 @@ sequenceDiagram
 
 Kelima nilai itu bukan rahasia, jadi disimpan sebagai repository variables seperti pada tugas Jimly. Tidak ada client secret yang dibuat. Cara membuat app registration, federated credential, dan role assignment ada di `docs/azure-oidc-setup.md`.
 
+### Jalur sementara dengan SAS
+
+Karena akun kampus belum bisa membuat app registration, CD untuk sementara memakai `AZURE_STORAGE_SAS` yang disimpan sebagai repository secret. Token ini dibuat dari stored access policy `gh-cicd-sas` pada container `datalake`, berizin baca dan tulis, dan berlaku sampai 23 Januari 2027. Saat secret SAS ada, CD memakai SAS. Saat variabel OIDC terisi, CD otomatis kembali ke OIDC tanpa mengubah workflow.
+
+Policy membuat SAS bisa dicabut tanpa merotasi kunci storage:
+
+```bash
+KEY=$(az storage account keys list -g Project-Cloud-Kelompok2 \
+  -n cloudearthquake --query "[0].value" -o tsv)
+az storage container policy delete --account-name cloudearthquake \
+  -c datalake -n gh-cicd-sas --account-key "$KEY"
+```
+
 ### Menjalankan
 
 ```bash
@@ -196,7 +209,7 @@ az storage blob list --account-name cloudearthquake --auth-mode login \
 - Job CD hanya jalan untuk branch `main`, jadi hasil pull request tidak masuk Bronze.
 - Satu run menulis satu partisi baru. Ingest ulang dengan tanggal mulai yang sama akan menimpa `events.csv` pada partisi itu.
 - ADF tetap memegang backfill; Actions hanya menambah satu jendela per run.
-- Identitas OIDC belum bisa dibuat dari akun `adrianyatyoga@student.uns.ac.id` karena tenant menolak pembuatan app registration. Ini bukan masalah kode. Langkah untuk akun yang berwenang ada di `docs/azure-oidc-setup.md`.
+- Identitas OIDC belum bisa dibuat dari akun `adrianyatyoga@student.uns.ac.id` karena tenant menolak pembuatan app registration. Sampai ada akun yang berwenang, CD memakai SAS sementara seperti dijelaskan di atas. Ini bukan masalah kode.
 
 ---
 
