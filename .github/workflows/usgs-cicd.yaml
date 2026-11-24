@@ -112,8 +112,8 @@ jobs:
       - name: Unggah dan verifikasi blob
         shell: bash
         env:
-          STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT || 'cloudearthquake' }}
-          CONTAINER: ${{ vars.AZURE_STORAGE_CONTAINER || 'datalake' }}
+          STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT || 'usgscicdian' }}
+          CONTAINER: ${{ vars.AZURE_STORAGE_CONTAINER || 'usgs-cicd' }}
           AZURE_STORAGE_SAS: ${{ secrets.AZURE_STORAGE_SAS }}
         run: |
           set -euo pipefail

@@ -173,8 +173,8 @@ Job `ingest` dan `deploy` hanya berjalan pada `workflow_dispatch` atau `schedule
 | `AZURE_CLIENT_ID` | Client ID app registration dengan federated credential GitHub |
 | `AZURE_TENANT_ID` | Tenant ID |
 | `AZURE_SUBSCRIPTION_ID` | Subscription ID |
-| `AZURE_STORAGE_ACCOUNT` | `cloudearthquake` |
-| `AZURE_STORAGE_CONTAINER` | `datalake` |
+| `AZURE_STORAGE_ACCOUNT` | `usgscicdian` |
+| `AZURE_STORAGE_CONTAINER` | `usgs-cicd` |
 
 Kelima nilai itu bukan rahasia, jadi disimpan sebagai repository variables seperti pada tugas Jimly. Tidak ada client secret yang dibuat. Cara membuat app registration, federated credential, dan role assignment ada di `docs/azure-oidc-setup.md`.
 
