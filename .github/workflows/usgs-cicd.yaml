@@ -61,7 +61,7 @@ jobs:
           python-version: '3.11'
 
       - name: Ambil data USGS 30 hari terakhir
-        run: python scripts/ingest_usgs.py --out data/events.csv
+        run: python scripts/run_ingest_window.py
 
       - name: Simpan CSV asli sebagai artifact
         uses: actions/upload-artifact@v4
