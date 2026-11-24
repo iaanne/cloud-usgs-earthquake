@@ -1,0 +1,4 @@
+time,latitude,longitude,depth,mag,magType,nst,gap,dmin,rms,net,id,updated,place,type,horizontalError,depthError,magError,magNst,status,locationSource,magSource
+2024-01-02T03:04:05.060Z,-2.100,100.200,10.5,5.2,mww,80,45,1.2,0.8,us,us1000sample1,2024-01-02T04:00:00.000Z,"12 km SW of Contoh, Indonesia",earthquake,7.1,2.3,0.05,33,reviewed,us,us
+2024-01-05T11:22:33.410Z,35.600,139.700,42.0,4.4,mb,52,88,3.4,0.9,us,us1000sample2,2024-01-05T12:00:00.000Z,"8 km E of Contoh Dua, Japan",earthquake,9.2,4.1,0.07,21,reviewed,us,us
+2024-01-12T20:15:00.000Z,-20.400,-70.100,25.8,6.1,mwc,110,30,0.7,0.6,us,us1000sample3,2024-01-12T21:00:00.000Z,"30 km N of Contoh Tiga, Chile",earthquake,5.5,1.8,0.04,45,reviewed,us,us
