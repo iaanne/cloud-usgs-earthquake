@@ -146,7 +146,7 @@ sequenceDiagram
     USGS-->>CI: CSV
     CI->>CI: validasi kolom, koordinat, magnitudo, waktu
     CI->>CI: simpan artefak usgs-events
-    CI-->>CD: workflow_run selesai sukses
+    CI-->>CD: job CI sukses, needs terpenuhi
     CD->>CD: unduh artefak usgs-events
     CD->>ADLS: unggah bronze/usgs_actions/year=YYYY/dt=YYYY-MM-DD/
     CD->>ADLS: cek ukuran remote sama dengan artefak
@@ -158,18 +158,20 @@ sequenceDiagram
 |---|---|
 | `scripts/ingest_usgs.py` | Ambil CSV USGS, validasi, tulis `events.csv` dan `manifest.json` |
 | `tests/test_ingest_usgs.py` | Tes kolom wajib, rentang koordinat, magnitudo, waktu, dan penulisan artefak |
-| `.github/workflows/ci.yml` | Tes lalu bangun artefak pada setiap push dan pull request |
-| `.github/workflows/cd.yml` | Unduh artefak CI, login OIDC, unggah ke Bronze, verifikasi ukuran |
+| `.github/workflows/main.yml` | Satu workflow berisi job CI dan CD, mengikuti pola tugas Jimly |
+| `docs/azure-oidc-setup.md` | Langkah membuat app registration, federated credential, IAM, dan variables |
 
-### Rahasia yang diperlukan
+### Variabel yang diperlukan
 
 | Nama | Isi |
 |---|---|
 | `AZURE_CLIENT_ID` | Client ID app registration dengan federated credential GitHub |
 | `AZURE_TENANT_ID` | Tenant ID |
 | `AZURE_SUBSCRIPTION_ID` | Subscription ID |
+| `AZURE_STORAGE_ACCOUNT` | `cloudearthquake` |
+| `AZURE_STORAGE_CONTAINER` | `datalake` |
 
-App registration perlu federated credential untuk repo ini dan role **Storage Blob Data Contributor** pada storage account. Tidak ada client secret yang disimpan.
+Kelima nilai itu bukan rahasia, jadi disimpan sebagai repository variables seperti pada tugas Jimly. Tidak ada client secret yang dibuat. Cara membuat app registration, federated credential, dan role assignment ada di `docs/azure-oidc-setup.md`.
 
 ### Menjalankan
 
@@ -180,8 +182,8 @@ python -m pytest -q
 # satu jendela ingest lokal
 python scripts/ingest_usgs.py --start 2024-01-01 --end 2024-02-01 --out data/events.csv
 
-# CD manual memakai artefak run CI tertentu
-gh workflow run cd.yml -f run_id=<id-run-CI>
+# jalankan workflow secara manual
+gh workflow run "CI-CD USGS Pipeline"
 
 # verifikasi isi Bronze hasil Actions
 az storage blob list --account-name cloudearthquake --auth-mode login \
@@ -190,10 +192,11 @@ az storage blob list --account-name cloudearthquake --auth-mode login \
 
 ### Catatan
 
-- `workflow_run` pada CD hanya aktif kalau workflow CI sudah ada di branch default.
-- CD hanya mengunggah hasil CI dari push di branch default. Hasil dari pull request tidak masuk Bronze.
+- Workflow berjalan pada push dan pull request ke `main`, setiap 6 jam, dan saat dipicu manual.
+- Job CD hanya jalan untuk branch `main`, jadi hasil pull request tidak masuk Bronze.
 - Satu run menulis satu partisi baru. Ingest ulang dengan tanggal mulai yang sama akan menimpa `events.csv` pada partisi itu.
 - ADF tetap memegang backfill; Actions hanya menambah satu jendela per run.
+- Identitas OIDC belum bisa dibuat dari akun `adrianyatyoga@student.uns.ac.id` karena tenant menolak pembuatan app registration. Ini bukan masalah kode. Langkah untuk akun yang berwenang ada di `docs/azure-oidc-setup.md`.
 
 ---
 
@@ -271,8 +274,7 @@ Komponen termahal pada proyek ini bukan penyimpanan dan bukan ADF, melainkan jam
 .
 ├── .github/
 │   └── workflows/
-│       ├── ci.yml
-│       └── cd.yml
+│       └── main.yml
 ├── README.md
 ├── adf/
 │   ├── datasets/
@@ -280,6 +282,7 @@ Komponen termahal pada proyek ini bukan penyimpanan dan bukan ADF, melainkan jam
 │   ├── pipelines/
 │   └── triggers/
 ├── docs/
+│   ├── azure-oidc-setup.md
 │   └── evidence.md
 ├── scripts/
 │   ├── ingest_usgs.py

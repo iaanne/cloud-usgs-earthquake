@@ -1,0 +1,105 @@
+name: CI-CD USGS Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */6 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  continuous-integration:
+    name: Continuous Integration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Siapkan Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Pasang dependensi
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Uji kode dan data contoh
+        run: python -m pytest -q
+
+      - name: Ambil data USGS 30 hari terakhir
+        run: python scripts/ingest_usgs.py --out data/events.csv
+
+      - name: Unggah artefak untuk CD
+        uses: actions/upload-artifact@v4
+        with:
+          name: usgs-events
+          path: data/
+          retention-days: 7
+          if-no-files-found: error
+
+  continuous-deployment:
+    name: Continuous Deployment
+    needs: continuous-integration
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - name: Unduh artefak dari CI
+        uses: actions/download-artifact@v4
+        with:
+          name: usgs-events
+          path: artifact
+
+      - name: Login ke Azure via OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Unggah CSV ke Azure Blob Storage
+        shell: bash
+        env:
+          STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
+          CONTAINER: ${{ vars.AZURE_STORAGE_CONTAINER }}
+        run: |
+          set -euo pipefail
+
+          DT=$(python3 -c 'import json; print(json.load(open("artifact/manifest.json"))["start"])')
+          ROWS=$(python3 -c 'import json; print(json.load(open("artifact/manifest.json"))["rows"])')
+          YEAR=${DT:0:4}
+          TARGET="bronze/usgs_actions/year=$YEAR/dt=$DT"
+
+          az storage blob upload-batch \
+            --account-name "$STORAGE_ACCOUNT" \
+            --destination "$CONTAINER" \
+            --destination-path "$TARGET" \
+            --source artifact \
+            --auth-mode login \
+            --overwrite
+
+          REMOTE=$(az storage blob show \
+            --account-name "$STORAGE_ACCOUNT" --auth-mode login \
+            -c "$CONTAINER" -n "$TARGET/events.csv" \
+            --query "properties.contentLength" -o tsv)
+          LOCAL=$(stat -c%s artifact/events.csv)
+
+          if [ "$REMOTE" != "$LOCAL" ]; then
+            echo "Ukuran tidak cocok: remote=$REMOTE lokal=$LOCAL"
+            exit 1
+          fi
+
+          {
+            echo "### Hasil CD"
+            echo "- Tujuan: $TARGET/events.csv"
+            echo "- Baris: $ROWS"
+            echo "- Ukuran: $REMOTE byte, sama dengan artefak CI"
+          } >> "$GITHUB_STEP_SUMMARY"

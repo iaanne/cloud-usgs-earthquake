@@ -13,9 +13,9 @@ Dokumen ini mencatat bukti yang harus diambil untuk laporan dan presentasi. Scre
 | 5 | Jumlah berkas dan total ukuran | `scripts/verify_bronze.sh` | belum |
 | 6 | Budget alert di Cost Management | Portal, Cost Management, Budgets | belum |
 | 7 | Role assignment pada storage account | Portal, storage account, Access control (IAM) | belum |
-| 8 | Workflow CI sukses beserta tes yang lolos | GitHub, tab Actions, run CI | belum |
-| 9 | Artefak `usgs-events` pada run CI | GitHub, run CI, bagian Artifacts | belum |
-| 10 | Workflow CD sukses dan hasil unggahan di Bronze | GitHub Actions lalu portal storage, folder `bronze/usgs_actions` | belum |
+| 8 | Workflow sukses beserta tes yang lolos | GitHub, tab Actions, run `CI-CD USGS Pipeline`, job `continuous-integration` | belum |
+| 9 | Artefak `usgs-events` pada run tersebut | GitHub, run yang sama, bagian Artifacts | belum |
+| 10 | Job CD sukses dan hasil unggahan di Bronze | GitHub, job `continuous-deployment`, lalu portal storage folder `bronze/usgs_actions` | belum |
 
 ## Angka yang sudah terverifikasi
 
