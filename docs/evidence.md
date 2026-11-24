@@ -13,9 +13,9 @@ Dokumen ini mencatat bukti yang harus diambil untuk laporan dan presentasi. Scre
 | 5 | Jumlah berkas dan total ukuran | `scripts/verify_bronze.sh` | belum |
 | 6 | Budget alert di Cost Management | Portal, Cost Management, Budgets | belum |
 | 7 | Role assignment pada storage account | Portal, storage account, Access control (IAM) | belum |
-| 8 | Workflow sukses beserta tes yang lolos | GitHub, tab Actions, run `CI-CD USGS Pipeline`, job `continuous-integration` | belum |
-| 9 | Artefak `usgs-events` pada run tersebut | GitHub, run yang sama, bagian Artifacts | belum |
-| 10 | Job CD sukses dan hasil unggahan di Bronze | GitHub, job `continuous-deployment`, lalu portal storage folder `bronze/usgs_actions` | belum |
+| 8 | Workflow sukses beserta tes yang lolos | GitHub, tab Actions, run `CI-CD USGS Pipeline`, job `continuous-integration` | selesai, 24 November 2026 |
+| 9 | Artefak `usgs-events` pada run tersebut | GitHub, run yang sama, bagian Artifacts | selesai |
+| 10 | Job CD sukses dan hasil unggahan di Bronze | GitHub, job `continuous-deployment`, lalu portal storage folder `bronze/usgs_actions` | selesai |
 
 ## Angka yang sudah terverifikasi
 
@@ -27,6 +27,9 @@ Dokumen ini mencatat bukti yang harus diambil untuk laporan dan presentasi. Scre
 | Total baris | 298.930 | hitung baris seluruh CSV |
 | Ukuran | 65,1 MB | Blob list |
 | Uji satu jendela | 2.249 baris, 522 KB | run manual Januari 2024 |
+| Jendela Actions | 1 | run `CI-CD USGS Pipeline`, partisi `dt=2026-10-25` |
+| Baris CSV Actions | 1.831 | `manifest.json` di Bronze, saat verifikasi 24 November 2026 |
+| Ukuran CSV Actions | 349.894 byte | `az storage blob show`, sama dengan artefak CI |
 
 ## Perintah verifikasi cepat
 
