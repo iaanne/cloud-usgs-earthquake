@@ -1,0 +1,140 @@
+name: CI USGS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */6 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Siapkan Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Pasang dependensi
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Uji kode dan data contoh
+        run: python -m pytest -q
+
+      - name: Ambil data USGS 30 hari terakhir
+        run: python scripts/ingest_usgs.py --out data/events.csv
+
+      - name: Unggah artefak CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: usgs-events
+          path: data/
+          retention-days: 7
+          if-no-files-found: error
+
+  ingestion:
+    name: Ingest
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    steps:
+      - name: Ambil artefak CI
+        uses: actions/download-artifact@v4
+        with:
+          name: usgs-events
+          path: artifact
+
+      - name: Validasi data manifest
+        run: python -c "import json; d=json.load(open('artifact/manifest.json')); assert d['rows'] > 0"
+
+      - name: Simpan CSV asli
+        run: echo "Ingestion complete - CSV disimpan di artifact"
+
+  deploy:
+    name: Deploy
+    needs: ingestion
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      OIDC_READY: ${{ vars.AZURE_CLIENT_ID != '' }}
+    steps:
+      - name: Unduh artefak dari CI
+        uses: actions/download-artifact@v4
+        with:
+          name: usgs-events
+          path: artifact
+
+      - name: Login ke Azure via OIDC
+        if: env.OIDC_READY == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Unggah CSV ke Azure Blob Storage
+        shell: bash
+        env:
+          STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT || 'cloudearthquake' }}
+          CONTAINER: ${{ vars.AZURE_STORAGE_CONTAINER || 'datalake' }}
+          AZURE_STORAGE_SAS: ${{ secrets.AZURE_STORAGE_SAS }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${AZURE_STORAGE_SAS:-}" ] && [ "${OIDC_READY:-}" != "true" ]; then
+            echo "Tidak ada kredensial Azure. Isi AZURE_STORAGE_SAS atau variabel OIDC."
+            exit 1
+          fi
+
+          if [ -n "${AZURE_STORAGE_SAS:-}" ]; then
+            AUTH=(--sas-token "$AZURE_STORAGE_SAS")
+          else
+            AUTH=(--auth-mode login)
+          fi
+
+          DT=$(python3 -c 'import json; print(json.load(open("artifact/manifest.json"))["start"])')
+          ROWS=$(python3 -c 'import json; print(json.load(open("artifact/manifest.json"))["rows"])')
+          YEAR=${DT:0:4}
+          TARGET="bronze/usgs_actions/year=$YEAR/dt=$DT"
+
+          az storage blob upload-batch \
+            --account-name "$STORAGE_ACCOUNT" \
+            --destination "$CONTAINER" \
+            --destination-path "$TARGET" \
+            --source artifact \
+            "${AUTH[@]}" \
+            --overwrite
+
+          REMOTE=$(az storage blob show \
+            --account-name "$STORAGE_ACCOUNT" \
+            -c "$CONTAINER" -n "$TARGET/events.csv" \
+            "${AUTH[@]}" \
+            --query "properties.contentLength" -o tsv)
+          LOCAL=$(stat -c%s artifact/events.csv)
+
+          if [ "$REMOTE" != "$LOCAL" ]; then
+            echo "Ukuran tidak cocok: remote=$REMOTE lokal=$LOCAL"
+            exit 1
+          fi
+
+          {
+            echo "### Hasil CD"
+            echo "- Tujuan: $TARGET/events.csv"
+            echo "- Baris: $ROWS"
+            echo "- Ukuran: $REMOTE byte, sama dengan artefak CI"
+          } >> "$GITHUB_STEP_SUMMARY"
