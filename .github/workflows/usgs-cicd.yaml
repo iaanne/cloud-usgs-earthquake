@@ -1,18 +1,30 @@
-name: CI USGS
+name: CI-CD USGS Pipeline
 
+# Push dan pull request menguji kode serta CSV contoh saat berkas berubah.
+# Manual dan schedule dipakai untuk mengambil data asli setelah workflow ada di main.
 on:
   push:
     branches: [main]
+    paths:
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/usgs-cicd.yaml'
   pull_request:
     branches: [main]
+    paths:
+      - 'scripts/**'
+      - 'tests/**'
+      - '.github/workflows/usgs-cicd.yaml'
   workflow_dispatch:
   schedule:
+    # Setiap 6 jam UTC, setara 07:00, 13:00, 19:00, dan 01:00 WIB.
     - cron: '0 */6 * * *'
 
 permissions:
   contents: read
 
 jobs:
+  # Job 1: uji kode dan CSV contoh. Tidak menyentuh USGS asli atau Azure.
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -31,10 +43,27 @@ jobs:
       - name: Uji kode dan data contoh
         run: python -m pytest -q
 
+  # Job 2: ambil data USGS asli setelah test lulus, lalu simpan sebagai artifact.
+  ingest:
+    name: Ingest
+    needs: test
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Siapkan Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Ambil data USGS 30 hari terakhir
         run: python scripts/ingest_usgs.py --out data/events.csv
 
-      - name: Unggah artefak CSV
+      - name: Simpan CSV asli sebagai artifact
         uses: actions/upload-artifact@v4
         with:
           name: usgs-events
@@ -42,38 +71,31 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  ingestion:
-    name: Ingest
-    needs: test
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-    steps:
-      - name: Ambil artefak CI
-        uses: actions/download-artifact@v4
-        with:
-          name: usgs-events
-          path: artifact
+      - name: Ringkasan hasil ingest
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          m = json.load(open("data/manifest.json"))
+          print("### Hasil ingest")
+          print(f"- Jendela: {m['start']} sampai {m['end']}")
+          print(f"- Baris: {m['rows']}")
+          PY
 
-      - name: Validasi data manifest
-        run: python -c "import json; d=json.load(open('artifact/manifest.json')); assert d['rows'] > 0"
-
-      - name: Simpan CSV asli
-        run: echo "Ingestion complete - CSV disimpan di artifact"
-
+  # Job 3: unduh artifact, login OIDC, unggah, lalu periksa nama dan ukuran blob.
   deploy:
     name: Deploy
-    needs: ingestion
+    needs: ingest
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
     permissions:
-      id-token: write
       contents: read
+      id-token: write
     env:
       OIDC_READY: ${{ vars.AZURE_CLIENT_ID != '' }}
     steps:
-      - name: Unduh artefak dari CI
+      - name: Unduh artifact dari ingest
         uses: actions/download-artifact@v4
         with:
           name: usgs-events
@@ -87,7 +109,7 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Unggah CSV ke Azure Blob Storage
+      - name: Unggah dan verifikasi blob
         shell: bash
         env:
           STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT || 'cloudearthquake' }}
@@ -120,6 +142,18 @@ jobs:
             "${AUTH[@]}" \
             --overwrite
 
+          # Periksa nama blob benar-benar ada.
+          EXISTS=$(az storage blob exists \
+            --account-name "$STORAGE_ACCOUNT" \
+            -c "$CONTAINER" -n "$TARGET/events.csv" \
+            "${AUTH[@]}" \
+            --query exists -o tsv)
+          if [ "$EXISTS" != "true" ]; then
+            echo "Blob tidak ditemukan: $TARGET/events.csv"
+            exit 1
+          fi
+
+          # Periksa ukuran blob sama dengan artefak.
           REMOTE=$(az storage blob show \
             --account-name "$STORAGE_ACCOUNT" \
             -c "$CONTAINER" -n "$TARGET/events.csv" \
@@ -133,8 +167,9 @@ jobs:
           fi
 
           {
-            echo "### Hasil CD"
+            echo "### Hasil deploy"
+            echo "- Container: $CONTAINER"
             echo "- Tujuan: $TARGET/events.csv"
             echo "- Baris: $ROWS"
-            echo "- Ukuran: $REMOTE byte, sama dengan artefak CI"
+            echo "- Ukuran: $REMOTE byte, sama dengan artefak ingest"
           } >> "$GITHUB_STEP_SUMMARY"

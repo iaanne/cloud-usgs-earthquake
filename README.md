@@ -134,23 +134,27 @@ Jalur ini mengikuti pola materi kuliah: **CI** memeriksa perubahan kode dan data
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Push atau pull request
-    participant CI as CI GitHub Actions
+    participant Dev as Push, PR, manual, schedule
+    participant Test as Job test
+    participant Ingest as Job ingest
     participant USGS as USGS FDSN
-    participant CD as CD GitHub Actions
+    participant Deploy as Job deploy
     participant ADLS as ADLS Gen2
 
-    Dev->>CI: commit
-    CI->>CI: pytest pada tests/fixtures/sample_usgs.csv
-    CI->>USGS: GET 30 hari terakhir, M>=2.5
-    USGS-->>CI: CSV
-    CI->>CI: validasi kolom, koordinat, magnitudo, waktu
-    CI->>CI: simpan artefak usgs-events
-    CI-->>CD: job CI sukses, needs terpenuhi
-    CD->>CD: unduh artefak usgs-events
-    CD->>ADLS: unggah bronze/usgs_actions/year=YYYY/dt=YYYY-MM-DD/
-    CD->>ADLS: cek ukuran remote sama dengan artefak
+    Dev->>Test: pemicu workflow
+    Test->>Test: pytest pada tests/fixtures/sample_usgs.csv
+    Test-->>Ingest: test lulus, needs terpenuhi
+    Ingest->>USGS: GET 30 hari terakhir, M>=2.5
+    USGS-->>Ingest: CSV
+    Ingest->>Ingest: validasi kolom, koordinat, magnitudo, waktu
+    Ingest->>Ingest: simpan artifact usgs-events
+    Ingest-->>Deploy: ingest selesai, needs terpenuhi
+    Deploy->>Deploy: unduh artifact usgs-events
+    Deploy->>ADLS: unggah bronze/usgs_actions/year=YYYY/dt=YYYY-MM-DD/
+    Deploy->>ADLS: cek nama dan ukuran blob
 ```
+
+Job `ingest` dan `deploy` hanya berjalan pada `workflow_dispatch` atau `schedule` dari branch `main`. Push dan pull request berhenti di job `test` agar perubahan kode diperiksa lebih dulu.
 
 ### Berkas
 
@@ -158,7 +162,8 @@ sequenceDiagram
 |---|---|
 | `scripts/ingest_usgs.py` | Ambil CSV USGS, validasi, tulis `events.csv` dan `manifest.json` |
 | `tests/test_ingest_usgs.py` | Tes kolom wajib, rentang koordinat, magnitudo, waktu, dan penulisan artefak |
-| `.github/workflows/main.yml` | Satu workflow berisi job CI dan CD, mengikuti pola tugas Jimly |
+| `.github/workflows/usgs-cicd.yaml` | Workflow berisi job `test`, `ingest`, dan `deploy` dengan ketergantungan berurutan |
+| `.github/workflows/main.yml` | Workflow lama bergaya tugas Jimly, disimpan sebagai pembanding |
 | `docs/azure-oidc-setup.md` | Langkah membuat app registration, federated credential, IAM, dan variables |
 
 ### Variabel yang diperlukan
@@ -205,8 +210,9 @@ az storage blob list --account-name cloudearthquake --auth-mode login \
 
 ### Catatan
 
-- Workflow berjalan pada push dan pull request ke `main`, setiap 6 jam, dan saat dipicu manual.
-- Job CD hanya jalan untuk branch `main`, jadi hasil pull request tidak masuk Bronze.
+- Push dan pull request ke `main` hanya menjalankan job `test`. Ingest dan deploy berjalan saat dipicu manual atau schedule dari branch `main`.
+- Job `ingest` dan `deploy` hanya jalan untuk branch `main`, jadi hasil pull request tidak masuk Bronze.
+- Nama container pada `AZURE_STORAGE_CONTAINER` harus sama dengan container yang dibuat di Azure. Jangan mengganti nama hanya di YAML tanpa membuat container dengan nama yang sama.
 - Satu run menulis satu partisi baru. Ingest ulang dengan tanggal mulai yang sama akan menimpa `events.csv` pada partisi itu.
 - ADF tetap memegang backfill; Actions hanya menambah satu jendela per run.
 - Identitas OIDC belum bisa dibuat dari akun `adrianyatyoga@student.uns.ac.id` karena tenant menolak pembuatan app registration. Sampai ada akun yang berwenang, CD memakai SAS sementara seperti dijelaskan di atas. Ini bukan masalah kode.
