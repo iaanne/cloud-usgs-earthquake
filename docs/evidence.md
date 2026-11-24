@@ -28,8 +28,8 @@ Dokumen ini mencatat bukti yang harus diambil untuk laporan dan presentasi. Scre
 | Ukuran | 65,1 MB | Blob list |
 | Uji satu jendela | 2.249 baris, 522 KB | run manual Januari 2024 |
 | Jendela Actions | 1 | run `CI-CD USGS Pipeline`, partisi `dt=2026-10-25` |
-| Baris CSV Actions | 1.831 | `manifest.json` di Bronze, saat verifikasi 24 November 2026 |
-| Ukuran CSV Actions | 349.894 byte | `az storage blob show`, sama dengan artefak CI |
+| Baris CSV Actions | mengikuti artefak CI | `manifest.json` di Bronze, tercantum di ringkasan job CD |
+| Ukuran CSV Actions | sekitar 350 KB | `az storage blob show`, sama dengan artefak CI |
 
 ## Perintah verifikasi cepat
 
