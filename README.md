@@ -222,7 +222,26 @@ az storage blob list --account-name cloudearthquake --auth-mode login \
 
 ---
 
-## 7. Hasil yang sudah tercapai
+## 7. Streaming ke Event Hub
+
+Data Bronze juga diputar ulang sebagai aliran event untuk menguji jalur streaming tanpa menunggu gempa sungguhan.
+
+| Aspek | Nilai |
+|---|---|
+| Producer | `producer/replay_bronze.py` |
+| Kontrak event | `docs/event-schema.md`, 10 field, partition key `id` |
+| Ukuran kelompok | 100 event per putaran |
+| Batas laju | 200 event per detik |
+| Percobaan ulang | 3 kali, jeda 1, 2, dan 4 detik |
+| Kredensial | Key Vault `kv-earthquake-l0224036`, secret `eventhub-usgs-send` |
+| Capture | Avro, interval 300 detik, folder `bronze/usgs_stream` |
+| Hasil uji | 10.000 event, 0 gagal, 1.358 detik |
+
+Namespace Event Hub `earthquake-space` sudah dihapus untuk menghentikan biaya. File Capture tetap ada di `bronze/usgs_stream`. Panduan lengkap ada di `docs/streaming.md`.
+
+---
+
+## 8. Hasil yang sudah tercapai
 
 | Metrik | Nilai |
 |---|---|
@@ -238,7 +257,7 @@ Verifikasi ulang dengan `scripts/verify_bronze.sh`.
 
 ---
 
-## 8. Cara mereproduksi
+## 9. Cara mereproduksi
 
 Prasyarat: Azure CLI sudah login, resource group dan storage account sudah ada, dan identitas ADF memiliki role **Storage Blob Data Contributor** pada storage account.
 
@@ -279,7 +298,7 @@ Hasil yang diharapkan: satu berkas 522 KB berisi 2.249 baris, sama dengan jumlah
 
 ---
 
-## 9. Biaya
+## 10. Biaya
 
 | Komponen | Perkiraan |
 |---|---|
@@ -291,7 +310,7 @@ Komponen termahal pada proyek ini bukan penyimpanan dan bukan ADF, melainkan jam
 
 ---
 
-## 10. Struktur repo
+## 11. Struktur repo
 
 ```
 .
@@ -320,7 +339,7 @@ Data CSV tidak disimpan di repo karena berukuran 66 MB dan dapat dibuat ulang ka
 
 ---
 
-## 11. Tim
+## 12. Tim
 
 | Nama | NID | Bagian |
 |---|---|---|
@@ -331,7 +350,7 @@ Data CSV tidak disimpan di repo karena berukuran 66 MB dan dapat dibuat ulang ka
 
 ---
 
-## 12. Langkah berikutnya
+## 13. Langkah berikutnya
 
 1. Notebook Silver: pembersihan, pengetikan kolom, deduplikasi berdasarkan `id`.
 2. Notebook Gold: fitur agregat per sel grid dengan rolling window 7/30/90 hari dan akumulasi energi Gutenberg-Richter.

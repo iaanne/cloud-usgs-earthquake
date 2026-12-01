@@ -16,6 +16,11 @@ Dokumen ini mencatat bukti yang harus diambil untuk laporan dan presentasi. Gamb
 | 8 | Workflow sukses beserta tes yang lolos | GitHub, tab Actions, run `CI-CD USGS Pipeline`, job `continuous-integration` | selesai, 24 November 2026 |
 | 9 | Artefak `usgs-events` pada run tersebut | GitHub, run yang sama, bagian Artifacts | selesai |
 | 10 | Job CD sukses dan hasil unggahan di Bronze | GitHub, job `continuous-deployment`, lalu portal storage folder `bronze/usgs_actions` | selesai |
+| 11 | Metric `IncomingMessages` saat uji stream | Namespace Event Hubs, Metrics, 14:15-14:52 UTC | sudah diambil sebagai angka, screenshot belum |
+| 12 | Daftar berkas Avro di `bronze/usgs_stream` | `az storage fs file list` pada folder itu | sudah diverifikasi, ringkasan di `docs/img/streaming-summary.md` |
+| 13 | Log eksekusi producer 10.000 event | keluaran `producer/replay_bronze.py` | ada di `docs/replay_10k.log` |
+| 14 | Contoh event hasil Capture | baca kolom Body dari file Avro | ada di `docs/img/contoh-event-capture.md` |
+
 
 ## Angka yang sudah terverifikasi
 
@@ -32,6 +37,10 @@ Dokumen ini mencatat bukti yang harus diambil untuk laporan dan presentasi. Gamb
 | Ukuran CSV Actions | sekitar 350 KB | `az storage blob show`, sama dengan artefak CI |
 | Baris Silver | 299.350 | tabel Delta `silver/earthquake_events` |
 | Baris Gold | 299.350 | 8 part Parquet di `gold/earthquake_features` |
+| Event unik di Capture | 10.000 | hitung id unik dari 28 berkas Avro |
+| Baris Avro total | 20.001 | 10.000 uji final + 10.001 uji pertama |
+| Durasi kirim final | 1.358 detik, 7,4 event/detik | log producer |
+
 
 ## Perintah verifikasi cepat
 
