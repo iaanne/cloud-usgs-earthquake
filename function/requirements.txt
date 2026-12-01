@@ -1,0 +1,3 @@
+azure-functions
+lightgbm==4.7.0
+numpy

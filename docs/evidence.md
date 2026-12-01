@@ -1,16 +1,16 @@
 # Bukti Eksekusi
 
-Dokumen ini mencatat bukti yang harus diambil untuk laporan dan presentasi. Screenshot disimpan di folder `docs/img/`.
+Dokumen ini mencatat bukti yang harus diambil untuk laporan dan presentasi. Gambar disimpan di folder `docs/img/`. Gambar 1-5 dibuat dari data ADF dan daftar berkas ADLS, bukan tangkapan layar portal; kalau dosen mensyaratkan tampilan portal, ambil ulang manual.
 
 ## Yang perlu diambil
 
 | No | Bukti | Cara mengambil | Status |
 |---|---|---|---|
-| 1 | Trigger run history dengan seluruh jendela Succeeded | ADF Studio, Monitor, Trigger runs | belum |
-| 2 | Satu pipeline run detail, termasuk durasi dan data read/write | ADF Studio, Monitor, Pipeline runs, klik satu run | belum |
-| 3 | Isi folder Bronze di portal storage, memperlihatkan partisi `year=` dan `dt=` | Portal storage, container `datalake`, folder `bronze/usgs_batch` | belum |
-| 4 | Cuplikan 3 baris pertama CSV | `head -3` pada berkas hasil unduhan | belum |
-| 5 | Jumlah berkas dan total ukuran | `scripts/verify_bronze.sh` | belum |
+| 1 | Trigger run history dengan seluruh jendela Succeeded | ADF Studio, Monitor, Trigger runs | selesai, `docs/img/ian-01-trigger-run-history.png` |
+| 2 | Satu pipeline run detail, termasuk durasi dan data read/write | ADF Studio, Monitor, Pipeline runs, klik satu run | selesai, `docs/img/ian-02-pipeline-run-detail.png` |
+| 3 | Isi folder Bronze di portal storage, memperlihatkan partisi `year=` dan `dt=` | Portal storage, container `datalake`, folder `bronze/usgs_batch` | selesai, `docs/img/ian-03-bronze-partitions.png` |
+| 4 | Cuplikan 3 baris pertama CSV | `head -3` pada berkas hasil unduhan | selesai, `docs/img/ian-04-csv-head.png` |
+| 5 | Jumlah berkas dan total ukuran | `scripts/verify_bronze.sh` | selesai, `docs/img/ian-05-bronze-count-size.png` |
 | 6 | Budget alert di Cost Management | Portal, Cost Management, Budgets | belum |
 | 7 | Role assignment pada storage account | Portal, storage account, Access control (IAM) | belum |
 | 8 | Workflow sukses beserta tes yang lolos | GitHub, tab Actions, run `CI-CD USGS Pipeline`, job `continuous-integration` | selesai, 24 November 2026 |
@@ -23,13 +23,15 @@ Dokumen ini mencatat bukti yang harus diambil untuk laporan dan presentasi. Scre
 |---|---|---|
 | Jendela trigger | 126 | Trigger runs ADF |
 | Jendela gagal | 0 | Trigger runs ADF |
-| Berkas CSV | 126 | Blob list |
-| Total baris | 298.930 | hitung baris seluruh CSV |
-| Ukuran | 65,1 MB | Blob list |
-| Uji satu jendela | 2.249 baris, 522 KB | run manual Januari 2024 |
+| Berkas CSV | 128 | Blob list per 2 Desember 2026 |
+| Total baris | 301.973 | hitung baris seluruh CSV per 2 Desember 2026 |
+| Ukuran | 65,8 MB | Blob list per 2 Desember 2026 |
+| Uji satu jendela | 2.107 baris, 510 KB | run manual Januari 2024 setelah pembersihan duplikat |
 | Jendela Actions | 1 | run `CI-CD USGS Pipeline`, partisi `dt=2026-10-25` |
 | Baris CSV Actions | mengikuti artefak CI | `manifest.json` di Bronze, tercantum di ringkasan job CD |
 | Ukuran CSV Actions | sekitar 350 KB | `az storage blob show`, sama dengan artefak CI |
+| Baris Silver | 299.350 | tabel Delta `silver/earthquake_events` |
+| Baris Gold | 299.350 | 8 part Parquet di `gold/earthquake_features` |
 
 ## Perintah verifikasi cepat
 

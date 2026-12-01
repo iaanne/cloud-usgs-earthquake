@@ -15,19 +15,19 @@ Repo ini berisi lapisan **ingestion dan Bronze** yang sudah berjalan: Azure Data
 | Ketentuan | Status | Keterangan |
 |---|---|---|
 | Azure Data Factory sebagai pipeline otomatis | selesai | Tumbling window trigger, 126 jendela, seluruhnya Succeeded |
-| Implementasi ML/DL di dalam pipeline | belum | Dikerjakan setelah Silver dan Gold siap |
-| Retrain otomatis minimal 2 kali | belum | Butuh notebook training lebih dulu |
-| Inference Azure Function berformat JSON | belum | Menyusul setelah model ada |
+| Implementasi ML/DL di dalam pipeline | sebagian | Training dan retraining berjalan di Azure ML, bukan di ADF |
+| Retrain otomatis minimal 2 kali | sedang berjalan | Schedule harian 3-4 Desember, lalu mingguan 7 Desember |
+| Inference Azure Function berformat JSON | selesai | `earthquake-fn-7mb9`, `/predict` mengembalikan JSON dengan model v3 |
 
 ### Target bonus
 
 | Target | Status | Keterangan |
 |---|---|---|
-| Data 100.000 baris | selesai | **298.930 baris** di Bronze |
+| Data 100.000 baris | selesai | **301.973 baris** di Bronze per 2 Desember 2026 |
 | Kredit di bawah 80 dolar | terpantau | Budget alert 20 dolar per bulan, ambang 20/40/60/80/100 persen |
 | Dashboard berisi hasil ML | belum | |
 | Retrain lebih dari 3 kali | belum | |
-| Konversi ke Parquet/ORC dan query Gold dari file hasil konversi | belum | |
+| Konversi ke Parquet/ORC dan query Gold dari file hasil konversi | sebagian | Gold sudah Parquet; salinan khusus dan query belum |
 
 ---
 
@@ -56,7 +56,7 @@ Yang sudah berjalan di repo ini adalah `USGS -> ADF -> Bronze` untuk backfill da
 - Endpoint: `https://earthquake.usgs.gov/fdsnws/event/1/query`
 - Format: CSV, 22 kolom, header disertakan
 - Filter: magnitudo minimal **2.5**
-- Rentang: **11 Juni 2016 s.d. 1 November 2026**
+- Rentang: **11 Juni 2016 s.d. 30 November 2026**
 - Jendela: **30 hari** per permintaan
 
 Jendela 30 hari dipilih karena API USGS membatasi sekitar 20.000 event per permintaan, sedangkan M>=2.5 global hanya sekitar 2.250 event per bulan. Dengan jarak yang lebar ini, tidak ada jendela yang berisiko terpotong.
@@ -89,7 +89,7 @@ datalake/
 
 `bronze/usgs_batch/` diisi Azure Data Factory. `bronze/usgs_actions/` diisi GitHub Actions CD dari artefak yang lolos uji. Satu berkas per jendela ingest. Partisi `dt=` memakai tanggal awal jendela, sehingga setiap ingest memiliki jejak yang tidak saling menimpa. Penggabungan berkas kecil dilakukan saat penulisan Silver, bukan di Bronze.
 
-Folder lain yang sudah ada tetapi belum dipakai: `silver/`, `gold/`, `models/`, `inference/`, `checkpoints/`.
+Folder `silver/` dan `gold/` sudah terisi hasil notebook. Folder `models/`, `inference/`, dan `checkpoints/` masih kosong.
 
 ---
 
@@ -103,6 +103,7 @@ Folder lain yang sudah ada tetapi belum dipakai: `silver/`, `gold/`, `models/`, 
 | Dataset tujuan | `ds_bronze_csv` | `adf/datasets/ds_bronze_csv.json` |
 | Pipeline | `pl_ingest_usgs` | `adf/pipelines/pl_ingest_usgs.json` |
 | Trigger | `twr_usgs_30d` | `adf/triggers/twr_usgs_30d.json` |
+| Trigger lanjutan | `twr_usgs_30d_next` | `adf/triggers/twr_usgs_30d_next.json` |
 
 ### Alur parameter
 
@@ -114,6 +115,8 @@ Pipeline menerima empat parameter: `startDate`, `endDate`, `tahun`, `tanggal`. T
 | `endDate` | `@formatDateTime(trigger().outputs.windowEndTime,'yyyy-MM-dd')` |
 | `tahun` | `@formatDateTime(trigger().outputs.windowStartTime,'yyyy')` |
 | `tanggal` | `@formatDateTime(trigger().outputs.windowStartTime,'yyyy-MM-dd')` |
+
+`twr_usgs_30d` dipakai untuk backfill historis dan sudah berhenti pada 1 November 2026. `twr_usgs_30d_next` mengambil alih mulai 1 Desember 2026 dengan jendela 30 hari, sehingga jendelanya tidak tumpang tindih dengan hasil backfill. Jendela pertama trigger baru baru berjalan pada 31 Desember 2026, saat jendela 1-31 Desember sudah lengkap.
 
 URL sumber dibentuk di dalam Copy activity:
 
@@ -223,11 +226,12 @@ az storage blob list --account-name cloudearthquake --auth-mode login \
 
 | Metrik | Nilai |
 |---|---|
-| Jendela terproses | 126 |
+| Jendela trigger terproses | 126 |
 | Jendela gagal | 0 |
-| Berkas CSV di Bronze | 126 |
-| Total baris data | **298.930** |
-| Ukuran di lake | 65,1 MB |
+| Run manual tambahan | 2 (24 November dan 1 Desember 2026) |
+| Berkas CSV di Bronze | 128 |
+| Total baris data | **301.973** |
+| Ukuran di lake | 65,8 MB |
 | Biaya ADF untuk seluruh backfill | sekitar 0,6 dolar |
 
 Verifikasi ulang dengan `scripts/verify_bronze.sh`.
@@ -280,7 +284,7 @@ Hasil yang diharapkan: satu berkas 522 KB berisi 2.249 baris, sama dengan jumlah
 | Komponen | Perkiraan |
 |---|---|
 | ADF backfill 126 jendela | 0,6 dolar |
-| ADLS Gen2, 65 MB | di bawah 0,01 dolar per bulan |
+| ADLS Gen2, 66 MB | di bawah 0,01 dolar per bulan |
 | Budget alert | gratis |
 
 Komponen termahal pada proyek ini bukan penyimpanan dan bukan ADF, melainkan jam hidup Synapse Spark pool. Pool Small berukuran 4 vCore per node dengan minimum 3 node, sehingga biayanya sekitar 1,9 dolar per jam. Auto-pause 5 menit wajib aktif.
@@ -312,7 +316,7 @@ Komponen termahal pada proyek ini bukan penyimpanan dan bukan ADF, melainkan jam
     └── test_ingest_usgs.py
 ```
 
-Data CSV tidak disimpan di repo karena berukuran 65 MB dan dapat dibuat ulang kapan saja dengan menyalakan trigger. Hasil ingest lokal dan artefak CI ditulis ke `data/` yang diabaikan git. Yang disimpan adalah definisi pipeline dan kode ingest sehingga hasilnya reproducible.
+Data CSV tidak disimpan di repo karena berukuran 66 MB dan dapat dibuat ulang kapan saja dengan menyalakan trigger. Hasil ingest lokal dan artefak CI ditulis ke `data/` yang diabaikan git. Yang disimpan adalah definisi pipeline dan kode ingest sehingga hasilnya reproducible.
 
 ---
 
@@ -322,8 +326,8 @@ Data CSV tidak disimpan di repo karena berukuran 65 MB dan dapat dibuat ulang ka
 |---|---|---|
 | Adrian Farrel Aziz Yatyoga | L0224040 | Ingestion, ADF, Bronze |
 | Zaki Elias Al Haqqani Kudus | L0224039 | Silver, Gold, query, dashboard |
-| Nadhifa Sakha Tri Yasmin | L0224036 | ML, evaluasi, inference |
-| Fathul Fajar Nur Ikshan | L0224018 | Platform Azure, RBAC, biaya, streaming |
+| Nadhifa Sakha Tri Yasmin | L0224036 | Platform Azure, RBAC, biaya, streaming |
+| Fathul Fajar Nur Ikshan | L0224018 | ML, evaluasi, inference |
 
 ---
 
