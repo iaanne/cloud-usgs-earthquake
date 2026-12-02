@@ -1,0 +1,7 @@
+{
+  "type": "AzureSynapseArtifacts",
+  "typeProperties": {
+    "workspaceResourceId": "/subscriptions/6bfe6081-34f2-49af-9df8-c77c26bcc3d1/resourceGroups/Project-Cloud-Kelompok2/providers/Microsoft.Synapse/workspaces/synapse-cloudearthquake",
+    "authentication": "MSI"
+  }
+}
