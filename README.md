@@ -57,7 +57,7 @@ Yang sudah berjalan di repo ini adalah `USGS -> ADF -> Bronze` untuk backfill da
 - Format: CSV, 22 kolom, header disertakan
 - Filter: magnitudo minimal **2.5**
 - Rentang: **11 Juni 2016 s.d. 30 November 2026**
-- Jendela: **30 hari** per permintaan
+- Jendela: **30 hari** untuk backfill historis, **1 hari** mulai Desember 2026
 
 Jendela 30 hari dipilih karena API USGS membatasi sekitar 20.000 event per permintaan, sedangkan M>=2.5 global hanya sekitar 2.250 event per bulan. Dengan jarak yang lebar ini, tidak ada jendela yang berisiko terpotong.
 
@@ -103,7 +103,7 @@ Folder `silver/` dan `gold/` sudah terisi hasil notebook. Folder `models/`, `inf
 | Dataset tujuan | `ds_bronze_csv` | `adf/datasets/ds_bronze_csv.json` |
 | Pipeline | `pl_ingest_usgs` | `adf/pipelines/pl_ingest_usgs.json` |
 | Trigger | `twr_usgs_30d` | `adf/triggers/twr_usgs_30d.json` |
-| Trigger lanjutan | `twr_usgs_30d_next` | `adf/triggers/twr_usgs_30d_next.json` |
+| Trigger harian | `twr_usgs_daily` | `adf/triggers/twr_usgs_daily.json` |
 
 ### Alur parameter
 
@@ -116,7 +116,7 @@ Pipeline menerima empat parameter: `startDate`, `endDate`, `tahun`, `tanggal`. T
 | `tahun` | `@formatDateTime(trigger().outputs.windowStartTime,'yyyy')` |
 | `tanggal` | `@formatDateTime(trigger().outputs.windowStartTime,'yyyy-MM-dd')` |
 
-`twr_usgs_30d` dipakai untuk backfill historis dan sudah berhenti pada 1 November 2026. `twr_usgs_30d_next` mengambil alih mulai 1 Desember 2026 dengan jendela 30 hari, sehingga jendelanya tidak tumpang tindih dengan hasil backfill. Jendela pertama trigger baru baru berjalan pada 31 Desember 2026, saat jendela 1-31 Desember sudah lengkap.
+`twr_usgs_30d` dipakai untuk backfill historis dan sudah berhenti pada 1 November 2026. `twr_usgs_daily` mengambil alih mulai 2 Desember 2026 dengan jendela 1 hari. Jendela pertama berjalan pada 3 Desember 2026. Trigger 30 hari dan mingguan dihentikan.
 
 URL sumber dibentuk di dalam Copy activity:
 

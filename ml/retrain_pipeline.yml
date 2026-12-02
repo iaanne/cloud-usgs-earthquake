@@ -1,0 +1,18 @@
+$schema: https://azuremlschemas.azureedge.net/latest/pipelineJob.schema.json
+type: pipeline
+display_name: demo-retrain
+experiment_name: earthquake-ml
+description: Menjalankan retraining manual untuk demo.
+jobs:
+  train:
+    type: command
+    component: azureml:train_lightgbm:1
+    compute: azureml:cpu-cluster
+    inputs:
+      gold:
+        type: uri_folder
+        path: azureml://datastores/gold/paths/gold/earthquake_features
+    outputs:
+      model:
+        type: uri_folder
+        mode: rw_mount
