@@ -37,10 +37,24 @@ export type DashboardMetrics = {
   [key: string]: unknown;
 };
 
+export type LatestPredictionRow = {
+  id: string;
+  grid_id: string;
+  grid_lat: number;
+  grid_lon: number;
+  event_time: string;
+  magnitude: number | null;
+  depth: number | null;
+  predicted_days: number;
+  model_version: string;
+  inference_time: string;
+};
+
 export type DashboardData = {
   predictions: PredictionRow[];
   residual: ResidualRow[];
   metrics: DashboardMetrics;
+  latest: LatestPredictionRow[];
   source: "adls" | "sample";
   updatedAt: string;
 };

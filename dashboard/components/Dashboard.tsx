@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   CalendarDays,
   CheckCircle2,
+  Clock,
   Cpu,
   Database,
   Download,
@@ -33,7 +34,8 @@ import {
   YAxis,
 } from "recharts";
 
-import type { DashboardData, PredictionRow } from "@/lib/types";
+import type { DashboardData, LatestPredictionRow, PredictionRow } from "@/lib/types";
+import { regionName } from "@/lib/region";
 import type { MapMetric, MapPoint } from "./RiskMap";
 
 const RiskMap = dynamic(() => import("./RiskMap"), {
@@ -45,11 +47,12 @@ const RiskMap = dynamic(() => import("./RiskMap"), {
   ),
 });
 
-type TabKey = "ringkasan" | "peta" | "prediksi" | "peringkat" | "model";
+type TabKey = "ringkasan" | "peta" | "terbaru" | "prediksi" | "peringkat" | "model";
 
 const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: "ringkasan", label: "Ringkasan", icon: <Gauge size={15} /> },
   { key: "peta", label: "Peta Risiko", icon: <Globe2 size={15} /> },
+  { key: "terbaru", label: "Prediksi Terbaru", icon: <Clock size={15} /> },
   { key: "prediksi", label: "Prediksi vs Aktual", icon: <Target size={15} /> },
   { key: "peringkat", label: "Peringkat", icon: <TrendingUp size={15} /> },
   { key: "model", label: "Model & Operasi", icon: <Cpu size={15} /> },
@@ -78,6 +81,34 @@ function mean(values: number[]): number {
 
 function dateOf(row: PredictionRow): string {
   return row.event_time.slice(0, 10);
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+function shortDate(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split("-");
+  const index = Number(month) - 1;
+  return `${Number(day)} ${MONTHS[index] ?? month} ${year}`;
+}
+
+function duration(days: number): string {
+  const hours = days * 24;
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} menit`;
+  if (hours < 10) return `${hours.toFixed(1)} jam`;
+  return `${Math.round(hours)} jam`;
+}
+
+// Ambang warna peta Prediksi Terbaru (dalam jam).
+const HOUR_BANDS = [
+  { label: "≤ 24 jam", color: "#dc2626" },
+  { label: "24–36 jam", color: "#ea580c" },
+  { label: "> 36 jam", color: "#2563eb" },
+] as const;
+
+function hourColor(hours: number): string {
+  if (hours <= 24) return HOUR_BANDS[0].color;
+  if (hours <= 36) return HOUR_BANDS[1].color;
+  return HOUR_BANDS[2].color;
 }
 
 function downloadCsv(rows: PredictionRow[]) {
@@ -112,6 +143,45 @@ function downloadCsv(rows: PredictionRow[]) {
   const link = document.createElement("a");
   link.href = url;
   link.download = "prediksi_terfilter.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function downloadLatestCsv(rows: LatestPredictionRow[]) {
+  const headers = [
+    "wilayah",
+    "grid_id",
+    "event_time",
+    "magnitude",
+    "depth",
+    "predicted_days",
+    "model_version",
+  ];
+
+  const values = rows.map((row) => [
+    regionName(row.grid_lat, row.grid_lon),
+    row.grid_id,
+    row.event_time,
+    row.magnitude == null ? "" : String(row.magnitude),
+    row.depth == null ? "" : String(row.depth),
+    String(row.predicted_days),
+    row.model_version,
+  ]);
+
+  const lines = [
+    headers.join(","),
+    ...values.map((line) =>
+      line
+        .map((text) => (text.includes(",") ? `"${text.replaceAll('"', '""')}"` : text))
+        .join(","),
+    ),
+  ];
+
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "prediksi_terbaru.csv";
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -295,6 +365,8 @@ export default function Dashboard({ data }: { data: DashboardData }) {
   const [maxError, setMaxError] = useState(3);
   const [mapMetric, setMapMetric] = useState<MapMetric>("prediction");
   const [topN, setTopN] = useState(80);
+  const [latestMax, setLatestMax] = useState(48);
+  const [latestRecent, setLatestRecent] = useState(true);
 
   const modelOptions = useMemo(() => {
     return Array.from(new Set(rowsSorted.map((row) => row.model_version))).sort();
@@ -429,6 +501,91 @@ export default function Dashboard({ data }: { data: DashboardData }) {
     ];
   }, [mapPoints]);
 
+  const latestInferenceTime = useMemo(() => {
+    return data.latest.reduce(
+      (latest, row) => (row.inference_time > latest ? row.inference_time : latest),
+      "",
+    );
+  }, [data.latest]);
+
+  const latestRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const cutoff = latestInferenceTime
+      ? new Date(new Date(latestInferenceTime).getTime() - 30 * 86400000).toISOString()
+      : "";
+
+    return data.latest.filter((row) => {
+      const region = regionName(row.grid_lat, row.grid_lon).toLowerCase();
+      if (q && !row.grid_id.toLowerCase().includes(q) && !region.includes(q)) return false;
+      if (row.predicted_days * 24 > latestMax) return false;
+      if (latestRecent && cutoff && row.event_time < cutoff) return false;
+      return true;
+    });
+  }, [data.latest, query, latestMax, latestRecent, latestInferenceTime]);
+
+  const latestPoints = useMemo<MapPoint[]>(() => {
+    return latestRows.map((row) => ({
+      grid_id: row.grid_id,
+      grid_lat: row.grid_lat,
+      grid_lon: row.grid_lon,
+      prediction: row.predicted_days * 24,
+      actual_days: 0,
+      gap: 0,
+      abs_gap: 0,
+      n: 1,
+      size: row.magnitude ?? 4,
+      label: `${regionName(row.grid_lat, row.grid_lon)} (${row.grid_id})`,
+      event_time: row.event_time,
+      magnitude: row.magnitude,
+      depth: row.depth,
+    }));
+  }, [latestRows]);
+
+  const latestStats = useMemo(() => {
+    const values = latestRows.map((row) => row.predicted_days).sort((a, b) => a - b);
+    const median = values.length
+      ? values[Math.floor(values.length / 2)]
+      : 0;
+    const cutoff7 = latestInferenceTime
+      ? new Date(new Date(latestInferenceTime).getTime() - 7 * 86400000).toISOString()
+      : "";
+
+    return {
+      grids: latestRows.length,
+      median,
+      medianHours: median * 24,
+      soon: latestRows.filter((row) => row.predicted_days * 24 <= 24).length,
+      recent7: cutoff7
+        ? latestRows.filter((row) => row.event_time >= cutoff7).length
+        : 0,
+      top: [...latestRows].sort((a, b) => a.predicted_days - b.predicted_days).slice(0, 25),
+    };
+  }, [latestRows, latestInferenceTime]);
+
+  const latestRegions = useMemo(() => {
+    const grouped = new Map<
+      string,
+      { name: string; count: number; soonest: number; soonestRow: LatestPredictionRow }
+    >();
+
+    for (const row of latestRows) {
+      const name = regionName(row.grid_lat, row.grid_lon);
+      const item = grouped.get(name);
+
+      if (!item) {
+        grouped.set(name, { name, count: 1, soonest: row.predicted_days, soonestRow: row });
+      } else {
+        item.count += 1;
+        if (row.predicted_days < item.soonest) {
+          item.soonest = row.predicted_days;
+          item.soonestRow = row;
+        }
+      }
+    }
+
+    return Array.from(grouped.values()).sort((a, b) => a.soonest - b.soonest);
+  }, [latestRows]);
+
   const sourceLabel = data.source === "sample" ? "Data contoh" : "ADLS live";
   const sourceTone = data.source === "sample" ? "bg-amber-400/15 text-amber-200" : "bg-emerald-400/15 text-emerald-200";
 
@@ -447,7 +604,7 @@ export default function Dashboard({ data }: { data: DashboardData }) {
           <div className="ml-auto flex items-center gap-2">
             <span className={`rounded-full px-3 py-1 text-[11px] font-semibold ${sourceTone}`}>{sourceLabel}</span>
             <span className="rounded-full border border-[var(--line)] px-3 py-1 text-[11px] text-[var(--muted)]">
-              {filtered.length} baris
+              {tab === "terbaru" ? latestRows.length.toLocaleString("id-ID") : filtered.length} baris
             </span>
             <button
               onClick={() => window.location.reload()}
@@ -517,7 +674,7 @@ export default function Dashboard({ data }: { data: DashboardData }) {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="contoh: -178_51"
+            placeholder={tab === "terbaru" ? "contoh: Sumatera" : "contoh: -178_51"}
             className="w-full rounded-lg border border-[var(--line)] bg-[var(--panel-2)] px-2 py-2 text-xs"
           />
 
@@ -551,14 +708,21 @@ export default function Dashboard({ data }: { data: DashboardData }) {
 
           <div className="mt-5 rounded-lg border border-[var(--line)] bg-[var(--panel-2)] p-3 text-[11px] leading-5 text-[var(--muted)]">
             <p className="font-semibold text-[var(--text)]">Cara membaca</p>
-            <p className="mt-1">
-              <code className="text-cyan-200">gap = prediction - actual_days</code>. Positif berarti model
-              memprediksi gap lebih panjang dari kenyataan.
-            </p>
+            {tab === "terbaru" ? (
+              <p className="mt-1">
+                Angka prediksi adalah perkiraan jeda dalam jam sampai gempa signifikan berikutnya di wilayah
+                itu. Satu baris per wilayah, tanpa jawaban benar atau salah.
+              </p>
+            ) : (
+              <p className="mt-1">
+                <code className="text-cyan-200">gap = prediction - actual_days</code>. Positif berarti model
+                memprediksi gap lebih panjang dari kenyataan.
+              </p>
+            )}
           </div>
 
           <button
-            onClick={() => downloadCsv(filtered)}
+            onClick={() => (tab === "terbaru" ? downloadLatestCsv(latestRows) : downloadCsv(filtered))}
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--red)] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#c92a25]"
           >
             <Download size={14} /> Download CSV
@@ -877,6 +1041,276 @@ export default function Dashboard({ data }: { data: DashboardData }) {
                   </p>
                 </div>
               </aside>
+            </section>
+          ) : null}
+
+          {tab === "terbaru" ? (
+            <section className="space-y-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="eyebrow">inference/latest</p>
+                  <h2 className="text-lg font-semibold">Prediksi terbaru per wilayah</h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted)]">
+                  <Clock size={13} className="text-cyan-300" />
+                  <span>
+                    inferensi terakhir:{" "}
+                    <span className="text-cyan-200">
+                      {latestInferenceTime ? latestInferenceTime.replace("T", " ").slice(0, 16) : "-"}
+                    </span>
+                  </span>
+                </div>
+              </div>
+
+              {data.latest.length === 0 ? (
+                <div className="card p-8 text-center text-sm text-[var(--muted)]">
+                  Belum ada data <code className="text-cyan-200">inference/latest</code> di ADLS.
+                  {data.source === "sample" ? " Mode data contoh tidak memuat data inferensi." : ""}
+                </div>
+              ) : (
+                <>
+                  <div className="card p-5">
+                    <p className="eyebrow">Ringkasan</p>
+                    <p className="mt-2 text-base leading-7">
+                      Median prediksi{" "}
+                      <span className="font-semibold text-cyan-300">{duration(latestStats.median)}</span> setelah
+                      gempa terakhir. {latestStats.soon} dari {latestStats.grids.toLocaleString("id-ID")} wilayah
+                      aktif di bawah 24 jam.
+                      {latestStats.top[0]
+                        ? ` Tercepat ${regionName(
+                            latestStats.top[0].grid_lat,
+                            latestStats.top[0].grid_lon,
+                          )}: ${duration(latestStats.top[0].predicted_days)}, M${num(
+                            latestStats.top[0].magnitude,
+                            1,
+                          )}, ${shortDate(latestStats.top[0].event_time)}.`
+                        : ""}
+                    </p>
+                    <p className="mt-2 text-[11px] leading-5 text-[var(--muted)]">
+                      Perkiraan jeda, bukan peringatan resmi BMKG atau USGS. Dihitung dari gempa terakhir tiap
+                      wilayah, bukan dari hari ini.
+                    </p>
+                  </div>
+
+                  <div className="card flex flex-wrap items-center gap-4 p-4 text-xs">
+                    <label className="flex items-center gap-2 text-[var(--muted)]">
+                      <input
+                        type="checkbox"
+                        checked={latestRecent}
+                        onChange={(event) => setLatestRecent(event.target.checked)}
+                        className="accent-cyan-400"
+                      />
+                      Hanya grid dengan kejadian 30 hari terakhir
+                    </label>
+                    <label className="flex flex-1 items-center gap-3 text-[var(--muted)]">
+                      <span className="whitespace-nowrap">Prediksi maksimal</span>
+                      <input
+                        type="range"
+                        min={12}
+                        max={48}
+                        step={2}
+                        value={latestMax}
+                        onChange={(event) => setLatestMax(Number(event.target.value))}
+                        className="min-w-[140px] flex-1 accent-cyan-400"
+                      />
+                      <span className="whitespace-nowrap text-cyan-200">{latestMax} jam</span>
+                    </label>
+                    <button
+                      onClick={() => window.location.reload()}
+                      className="flex items-center gap-2 rounded-lg border border-[var(--line)] px-3 py-1.5 font-semibold text-[var(--muted)] hover:text-[var(--text)]"
+                    >
+                      <RefreshCw size={13} /> Muat ulang
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <Kpi label="Wilayah aktif" value={latestStats.grids.toLocaleString("id-ID")} hint="gempa dalam 30 hari" />
+                    <Kpi label="Jeda tengah" value={duration(latestStats.median)} hint="nilai tengah" tone="cyan" />
+                    <Kpi label="Muncul ≤ 24 jam" value={latestStats.soon.toLocaleString("id-ID")} hint="wilayah paling cepat" tone="red" />
+                    <Kpi label="Gempa ≤ 7 hari lalu" value={latestStats.recent7.toLocaleString("id-ID")} hint="dari waktu inferensi" tone="yellow" />
+                  </div>
+
+                  <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_330px]">
+                    <div className="card p-4">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="eyebrow">Peta prediksi</p>
+                          <h3 className="text-base font-semibold">Waktu tunggu terprediksi</h3>
+                        </div>
+                        <span className="text-[11px] text-[var(--muted)]">warna = perkiraan jam</span>
+                      </div>
+                      <RiskMap
+                        points={latestPoints}
+                        metric="prediction"
+                        height={520}
+                        mode="latest"
+                        unitLabel="jam"
+                        colorFor={hourColor}
+                      />
+                      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-[var(--muted)]">
+                        <span className="flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full" style={{ background: HOUR_BANDS[0].color }} />
+                          <span className="font-semibold text-[var(--text)]">Merah</span> ≤ 24 jam, paling cepat
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full" style={{ background: HOUR_BANDS[1].color }} />
+                          <span className="font-semibold text-[var(--text)]">Oranye</span> 24–36 jam
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full" style={{ background: HOUR_BANDS[2].color }} />
+                          <span className="font-semibold text-[var(--text)]">Biru</span> lebih dari 36 jam
+                        </span>
+                      </div>
+                      <p className="mt-2 text-[11px] text-[var(--muted)]">
+                        Merah = paling cepat, bukan paling berbahaya. Radius = magnitudo gempa terakhir. Nama
+                        wilayah perkiraan dari koordinat grid.
+                      </p>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="glass rounded-2xl p-4">
+                        <p className="eyebrow">Sebaran</p>
+                        <h3 className="mt-1 text-lg font-semibold">Kelompok prediksi</h3>
+                        <div className="mt-3 space-y-2">
+                          {HOUR_BANDS.map((bucket, index) => {
+                            const hours = (row: LatestPredictionRow) => row.predicted_days * 24;
+                            const count = latestRows.filter((row) =>
+                              index === 0
+                                ? hours(row) <= 24
+                                : index === 1
+                                  ? hours(row) > 24 && hours(row) <= 36
+                                  : hours(row) > 36,
+                            ).length;
+                            const pct = latestRows.length ? (count / latestRows.length) * 100 : 0;
+
+                            return (
+                              <div key={bucket.label}>
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="flex items-center gap-1.5 text-[var(--muted)]">
+                                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: bucket.color }} />
+                                    {bucket.label}
+                                  </span>
+                                  <span className="tabular-nums text-[var(--muted)]">{count}</span>
+                                </div>
+                                <div className="risk-bar-track mt-1">
+                                  <div
+                                    className="risk-bar-fill"
+                                    style={{ width: `${pct}%`, background: bucket.color }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="glass rounded-2xl p-4">
+                        <p className="eyebrow">Sorotan</p>
+                        <h3 className="mt-1 text-lg font-semibold">5 wilayah tercepat</h3>
+                        <div className="mt-2 divide-y divide-[var(--line-soft)]">
+                          {latestStats.top.slice(0, 5).map((row, index) => (
+                            <div key={row.id} className="flex items-center gap-3 py-2.5">
+                              <span className="w-4 text-[10px] font-semibold tabular-nums text-[var(--muted)]">
+                                {String(index + 1).padStart(2, "0")}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-medium">
+                                  {regionName(row.grid_lat, row.grid_lon)}
+                                </p>
+                                <p className="truncate text-[10px] text-[var(--muted)]">
+                                  {row.grid_id} · M{num(row.magnitude, 1)} · {shortDate(row.event_time)}
+                                </p>
+                              </div>
+                              <span className="whitespace-nowrap text-sm font-semibold tabular-nums">
+                                {duration(row.predicted_days)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="card p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <div>
+                        <p className="eyebrow">Rekap</p>
+                        <h3 className="text-sm font-semibold">Waktu tunggu tercepat per wilayah</h3>
+                      </div>
+                      <span className="text-[11px] text-[var(--muted)]">
+                        {latestRegions.length.toLocaleString("id-ID")} wilayah
+                      </span>
+                    </div>
+                    <div className="table-wrap" style={{ maxHeight: 340 }}>
+                      <table className="data">
+                        <thead>
+                          <tr>
+                            <th>Wilayah</th>
+                            <th>Jumlah grid</th>
+                            <th>Tercepat (jam)</th>
+                            <th>Gempa terakhir</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {latestRegions.slice(0, 20).map((region) => (
+                            <tr key={region.name}>
+                              <td className="font-medium text-cyan-200">{region.name}</td>
+                              <td>{region.count}</td>
+                              <td>{Math.round(region.soonest * 24)}</td>
+                              <td>
+                                M{num(region.soonestRow.magnitude, 1)} ·{" "}
+                                {shortDate(region.soonestRow.event_time)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div className="card p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <div>
+                        <p className="eyebrow">Daftar</p>
+                        <h3 className="text-sm font-semibold">25 grid dengan waktu tunggu terpendek</h3>
+                      </div>
+                      <span className="text-[11px] text-[var(--muted)]">
+                        {latestRows.length.toLocaleString("id-ID")} grid
+                      </span>
+                    </div>
+                    <div className="table-wrap" style={{ maxHeight: 420 }}>
+                      <table className="data">
+                        <thead>
+                          <tr>
+                            <th>Wilayah</th>
+                            <th>Grid</th>
+                            <th>Prediksi (jam)</th>
+                            <th>Magnitudo</th>
+                            <th>Kedalaman (km)</th>
+                            <th>Kejadian terakhir</th>
+                            <th>Model</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {latestStats.top.map((row) => (
+                            <tr key={`${row.id}-${row.grid_id}`}>
+                              <td className="font-medium text-[var(--text)]">
+                                {regionName(row.grid_lat, row.grid_lon)}
+                              </td>
+                              <td className="text-cyan-200">{row.grid_id}</td>
+                              <td>{Math.round(row.predicted_days * 24)}</td>
+                              <td>{num(row.magnitude, 2)}</td>
+                              <td>{row.depth == null ? "-" : num(row.depth, 0)}</td>
+                              <td>{shortDate(row.event_time)}</td>
+                              <td>{row.model_version}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
             </section>
           ) : null}
 

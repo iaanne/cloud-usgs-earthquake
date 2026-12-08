@@ -13,6 +13,11 @@ export type MapPoint = {
   gap: number;
   abs_gap: number;
   n: number;
+  size?: number;
+  label?: string;
+  event_time?: string;
+  magnitude?: number | null;
+  depth?: number | null;
 };
 
 // Tangga warna: merah -> oranye -> biru.
@@ -46,10 +51,16 @@ export default function RiskMap({
   points,
   metric,
   height = 520,
+  mode = "eval",
+  unitLabel = "hari",
+  colorFor,
 }: {
   points: MapPoint[];
   metric: MapMetric;
   height?: number;
+  mode?: "eval" | "latest";
+  unitLabel?: string;
+  colorFor?: (value: number) => string;
 }) {
   if (!points.length) {
     return (
@@ -87,8 +98,12 @@ export default function RiskMap({
       />
 
       {points.map((point) => {
-        const color = metricColor(point[metric], min, max, metric);
-        const radius = 6 + Math.min(12, Math.log2(point.n + 1) * 2.2);
+        const color = colorFor ? colorFor(point[metric]) : metricColor(point[metric], min, max, metric);
+        const basis = point.size ?? point.n;
+        const radius =
+          mode === "latest"
+            ? 4 + Math.min(9, Math.max(0, (basis - 2.5) * 2.4))
+            : 6 + Math.min(12, Math.log2(basis + 1) * 2.2);
 
         return (
           <CircleMarker
@@ -104,12 +119,22 @@ export default function RiskMap({
           >
             <Tooltip direction="top" offset={[0, -6]} opacity={1}>
               <div className="space-y-1 text-xs">
-                <div className="font-semibold">{point.grid_id}</div>
-                <div>Prediksi: {point.prediction.toFixed(2)} hari</div>
-                <div>Aktual: {point.actual_days.toFixed(2)} hari</div>
-                <div>Gap: {point.gap >= 0 ? "+" : ""}{point.gap.toFixed(2)} hari</div>
-                <div>|Gap|: {point.abs_gap.toFixed(2)} hari</div>
-                <div>Jumlah: {point.n}</div>
+                <div className="font-semibold">{point.label ?? point.grid_id}</div>
+                <div>Prediksi: {point.prediction.toFixed(2)} {unitLabel}</div>
+                {mode === "latest" ? (
+                  <>
+                    <div>Magnitudo: {point.magnitude == null ? "-" : point.magnitude.toFixed(2)}</div>
+                    <div>Kedalaman: {point.depth == null ? "-" : `${point.depth.toFixed(0)} km`}</div>
+                    <div>Kejadian: {point.event_time ? point.event_time.slice(0, 10) : "-"}</div>
+                  </>
+                ) : (
+                  <>
+                    <div>Aktual: {point.actual_days.toFixed(2)} hari</div>
+                    <div>Gap: {point.gap >= 0 ? "+" : ""}{point.gap.toFixed(2)} hari</div>
+                    <div>|Gap|: {point.abs_gap.toFixed(2)} hari</div>
+                    <div>Jumlah: {point.n}</div>
+                  </>
+                )}
               </div>
             </Tooltip>
           </CircleMarker>

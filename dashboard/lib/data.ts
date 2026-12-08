@@ -7,6 +7,7 @@ import sample from "@/data/sample.json";
 import type {
   DashboardData,
   DashboardMetrics,
+  LatestPredictionRow,
   PredictionRow,
   ResidualRow,
 } from "./types";
@@ -14,6 +15,7 @@ import type {
 const ACCOUNT = process.env.AZURE_STORAGE_ACCOUNT ?? "cloudearthquake";
 const CONTAINER = process.env.AZURE_CONTAINER ?? "datalake";
 const PREFIX = process.env.AZURE_PREFIX ?? "gold/eval";
+const LATEST_PREFIX = process.env.AZURE_LATEST_PREFIX ?? "inference/latest";
 const SAS = process.env.AZURE_STORAGE_SAS?.replace(/^\?/, "");
 const CONNECTION_STRING = process.env.AZURE_STORAGE_CONNECTION_STRING;
 
@@ -66,10 +68,31 @@ function enrichResidual(row: Record<string, unknown>): ResidualRow {
   };
 }
 
+function enrichLatest(row: Record<string, unknown>): LatestPredictionRow {
+  const gridId = String(row.grid_id ?? "");
+  const [lonRaw, latRaw] = gridId.split("_");
+
+  return {
+    id: String(row.id ?? ""),
+    grid_id: gridId,
+    grid_lat: toNumber(row.grid_lat, toNumber(latRaw, 0)),
+    grid_lon: toNumber(row.grid_lon, toNumber(lonRaw, 0)),
+    event_time: toIso(row.event_time),
+    magnitude: row.magnitude == null ? null : toNumber(row.magnitude),
+    depth: row.depth == null ? null : toNumber(row.depth),
+    predicted_days: toNumber(
+      row.predicted_days_to_next_sig_eq ?? row.prediction,
+    ),
+    model_version: String(row.model_version ?? "earthquake-gap-v3"),
+    inference_time: toIso(row.inference_time_utc ?? row.inference_time),
+  };
+}
+
 function normalize(
   predictions: Record<string, unknown>[],
   residual: Record<string, unknown>[],
   metrics: DashboardMetrics,
+  latest: Record<string, unknown>[],
   source: "adls" | "sample",
   updatedAt: string,
 ): DashboardData {
@@ -80,6 +103,10 @@ function normalize(
       .sort((a, b) => b.event_time.localeCompare(a.event_time)),
     residual: residual.map(enrichResidual).filter((row) => row.pred_bin),
     metrics,
+    latest: latest
+      .map(enrichLatest)
+      .filter((row) => row.grid_id && row.event_time && Number.isFinite(row.predicted_days))
+      .sort((a, b) => a.predicted_days - b.predicted_days),
     source,
     updatedAt,
   };
@@ -129,10 +156,11 @@ async function loadFromAdls(): Promise<DashboardData> {
   const service = createBlobService();
   const container = service.getContainerClient(CONTAINER);
 
-  const [predictions, residual, metricsBlob] = await Promise.all([
+  const [predictions, residual, metricsBlob, latest] = await Promise.all([
     readParquetPrefix(container, `${PREFIX}/predictions/`),
     readParquetPrefix(container, `${PREFIX}/residual_summary/`).catch(() => []),
     container.getBlobClient(`${PREFIX}/metrics.json`).downloadToBuffer(),
+    readParquetPrefix(container, `${LATEST_PREFIX}/`).catch(() => []),
   ]);
 
   const metrics = JSON.parse(metricsBlob.toString("utf8")) as DashboardMetrics;
@@ -144,6 +172,7 @@ async function loadFromAdls(): Promise<DashboardData> {
     predictions,
     residual,
     metrics,
+    latest,
     "adls",
     props.lastModified?.toISOString() ?? new Date().toISOString(),
   );
@@ -159,6 +188,7 @@ export async function getDashboardData(): Promise<DashboardData> {
       sample.predictions as Record<string, unknown>[],
       sample.residual as Record<string, unknown>[],
       sample.metrics as DashboardMetrics,
+      [],
       "sample",
       "data contoh",
     );
