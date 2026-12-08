@@ -1,0 +1,288 @@
+@import "tailwindcss";
+
+/* Kanvas abu, shell kaca melayang, aksen merah-hitam; warna data: merah, oranye, hijau, biru. */
+@theme {
+  --color-cyan-100: #7f1d1d;
+  --color-cyan-200: #111827;
+  --color-cyan-300: #374151;
+  --color-cyan-400: #e5322d;
+  --color-blue-300: #2563eb;
+  --color-emerald-200: #1d4ed8;
+  --color-emerald-300: #1d4ed8;
+  --color-emerald-400: #2563eb;
+  --color-emerald-500: #1e40af;
+  --color-amber-100: #9a3412;
+  --color-amber-200: #c2410c;
+  --color-amber-300: #ea580c;
+  --color-amber-400: #ea580c;
+  --color-amber-500: #c2410c;
+  --color-rose-200: #b91c1c;
+  --color-rose-300: #dc2626;
+  --color-rose-400: #dc2626;
+  --color-rose-500: #b91c1c;
+  --color-slate-200: #374151;
+  --color-slate-300: #4b5563;
+}
+
+:root {
+  --bg: #e9eaec;
+  --panel: #ffffff;
+  --panel-2: #f7f8f9;
+  --line: #e6e7ea;
+  --line-soft: #eff0f2;
+  --text: #111827;
+  --muted: #6b7280;
+  --red: #e5322d;
+  --ink: #111827;
+  --blue: #2563eb;
+  --green: #16a34a;
+  --orange: #ea580c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  background-image: radial-gradient(90% 45% at 50% 0%, #f4f5f6 0%, rgba(233, 234, 236, 0) 65%);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  min-height: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--red);
+  text-decoration-color: #f3b4b2;
+  text-underline-offset: 3px;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+}
+
+.card-soft {
+  background: var(--panel-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.kpi-value {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.table-wrap {
+  overflow: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+}
+
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+table.data th {
+  position: sticky;
+  top: 0;
+  background: #fafafa;
+  color: var(--muted);
+  text-align: left;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+table.data td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+table.data tr:hover td {
+  background: #fafafa;
+}
+
+.leaflet-container {
+  background: #eef0f2;
+  border-radius: 12px;
+  font-family: inherit;
+}
+
+.leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.85) !important;
+  color: #6b7280 !important;
+}
+
+.leaflet-control-attribution a {
+  color: #e5322d !important;
+}
+
+.leaflet-tooltip {
+  background: #ffffff !important;
+  border: 1px solid var(--line) !important;
+  color: var(--text) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(17, 24, 39, 0.12) !important;
+}
+
+.leaflet-tooltip-top::before {
+  border-top-color: var(--line) !important;
+}
+
+.leaflet-bar a {
+  color: var(--text) !important;
+}
+
+input,
+select {
+  color-scheme: light;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cfd2d6;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* --- Shell kaca melayang --- */
+.app-shell {
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  box-shadow:
+    0 2px 6px rgba(17, 24, 39, 0.05),
+    0 32px 64px -28px rgba(17, 24, 39, 0.3);
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+}
+
+.glass-dark {
+  background: var(--ink);
+  border: 1px solid #262c38;
+}
+
+.rail {
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.pill-tab {
+  border-radius: 999px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.pill-tab-active {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.map-shell {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+.map-overlay {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 500;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--line);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.map-overlay > div {
+  padding: 9px 12px;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.map-overlay .label {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.map-overlay .value {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.stat-tile {
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  background: var(--panel-2);
+  padding: 12px;
+}
+
+.risk-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #eef0f2;
+  overflow: hidden;
+}
+
+.risk-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+@media (max-width: 900px) {
+  .map-overlay {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
